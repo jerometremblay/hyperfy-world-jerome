@@ -190,12 +190,14 @@ if(world.isClient && typeof world.getPlayer==='function' && typeof app.send==='f
     groups[kind].quaternion.set(0,0,0,1)
     actions[kind].active=true
     updateReturnHint()
+    updateTracking()
   }
   app.on('claimed',({kind,playerId})=>{
     if(!groups[kind]) return
     owners[kind]=playerId
     actions[kind].active=false
     updateReturnHint()
+    updateTracking()
   })
   app.on('released',({kind})=>{if(groups[kind]) restore(kind)})
   const controls=app.control()
@@ -218,7 +220,7 @@ if(world.isClient && typeof world.getPlayer==='function' && typeof app.send==='f
     const tx=2*(y*vz-z*vy),ty=2*(z*vx-x*vz),tz=2*(x*vy-y*vx)
     return [vx+w*tx+(y*tz-z*ty),vy+w*ty+(z*tx-x*tz),vz+w*tz+(x*ty-y*tx)]
   }
-  app.on('lateUpdate',()=>{
+  function trackHeldObjects(){
     const q=app.quaternion
     for(const kind of KINDS){
       const id=owners[kind]
@@ -235,5 +237,14 @@ if(world.isClient && typeof world.getPlayer==='function' && typeof app.send==='f
       // Upright even when the app/prompt box was originally rotated.
       groups[kind].quaternion.set(-q.x,-q.y,-q.z,q.w)
     }
-  })
+  }
+  let tracking=false
+  function updateTracking(){
+    const needed=KINDS.some(kind=>owners[kind])
+    if(needed===tracking) return
+    tracking=needed
+    if(tracking) app.on('lateUpdate',trackHeldObjects)
+    else app.off('lateUpdate',trackHeldObjects)
+  }
+  updateTracking()
 }
