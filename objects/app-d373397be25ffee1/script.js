@@ -2461,6 +2461,7 @@
     let angle = 0, speed = 2.5, side = 0, top = 0;
     let cameraOrbit = 0, floorY = 0, cueElevation = Math.atan(0.045);
     let aimStance = null;
+    let shotSetup = null, retryRack = null, retryAim = false;
     let placeX = -size.length / 4, placeY = 0;
     let cueHolders = latest?.cueHolders || [], aim = app2.state?.aim, posedPlayer = null;
     const sounds = createSounds(app2, soundSources || {});
@@ -2597,6 +2598,8 @@
     };
     const stop = (release = true, keepPose = false) => {
       const active = control;
+      retryAim = false;
+      retryRack = null;
       control = null;
       pending = false;
       clearAimData();
@@ -2630,6 +2633,7 @@
       input.keyR.onPress = () => {
         if (!hasCue() || !isNearby()) return;
         const operation = input.shiftLeft.down || input.shiftRight.down ? "reset" : "undo";
+        retryRack = operation === "undo" && cameraHold?.holding && shotSetup ? latest?.rack : null;
         app2.send(`pool:${operation}`, { rack: latest?.rack });
       };
     };
@@ -2641,7 +2645,7 @@
     const begin = () => {
       if (control || !pending || !idle || !hasCue() || latest?.moving) return;
       pending = false;
-      side = top = 0;
+      if (!retryAim) side = top = 0;
       if (latest.scratched) {
         placeX = -size.length / 4;
         placeY = 0;
@@ -2654,7 +2658,7 @@
       control.camera.write = true;
       control.camera.zoom = 0;
       control.camera.position.copy(aimEntry.position);
-      aimCameraPending = true;
+      aimCameraPending = !retryAim;
       app2.on("lateUpdate", updateCamera);
       control.scrollDelta.capture = true;
       control.space.onPress = () => {
@@ -2662,8 +2666,20 @@
         if (latest.scratched) placeCueBall();
         else {
           const ball = latest.balls[0].p;
+          shotSetup = {
+            angle,
+            speed,
+            side,
+            top,
+            cameraOrbit,
+            floorY,
+            cueElevation,
+            savedCamera: savedCamera && { ...savedCamera },
+            position: control.camera.position.clone(),
+            quaternion: control.camera.quaternion.clone()
+          };
           cameraHold = {
-          firstPerson: !!savedCamera?.firstPerson,
+            firstPerson: !!savedCamera?.firstPerson,
             control: null,
             returnAt: null,
             holding: control.space.down,
@@ -2718,6 +2734,11 @@
       control.escape.onPress = () => stop();
       ui.active = true;
       sinceAim = 1;
+      if (retryAim) {
+        aimEntry = null;
+        retryAim = false;
+        return;
+      }
       cameraOrbit = 0;
       cueElevation = Math.atan(0.045);
       aimStance = null;
@@ -2729,8 +2750,17 @@
       if (Object.hasOwn(snapshot, "aim")) aim = snapshot.aim;
       if (shotPending && snapshot.seq > shotRequestSeq) shotPending = false;
       if (latest && snapshot.scratched !== latest.scratched && !snapshot.moving) frames = [];
+      const retry = retryRack === latest?.rack && snapshot.rack === retryRack + 1 && cameraHold?.holding && shotSetup && !snapshot.moving && !snapshot.stroke && !snapshot.scratched ? shotSetup : null;
       if (latest && snapshot.rack !== latest.rack) {
-        if (cameraHold || strokePlayback) stop(false);
+        retryRack = null;
+        if (retry) {
+          app2.off("lateUpdate", updateCamera);
+          cameraHold.control?.release();
+          cameraHold = null;
+          if (strokePlayback) completedStrokeId = Math.max(completedStrokeId, strokePlayback.stroke.id);
+          strokePlayback = null;
+          aimEntry = null;
+        } else if (cameraHold || strokePlayback) stop(false);
         shotPending = false;
         frames = [];
         soundEvents = [];
@@ -2745,6 +2775,23 @@
       cueHolders = snapshot.cueHolders || [];
       frames.push({ at: clock, snapshot });
       frames = frames.slice(-8);
+      if (retry && hasCue() && (!latest.owner || latest.owner === me.id)) {
+        ;
+        ({ angle, speed, side, top, cameraOrbit, floorY, cueElevation } = retry);
+        savedCamera = retry.savedCamera;
+        pending = retryAim = true;
+        requestedAt = clock;
+        idle = app2.control();
+        idle.camera.position.copy(retry.position);
+        idle.camera.quaternion.copy(retry.quaternion);
+        idle.camera.write = true;
+        idle.camera.zoom = 0;
+        aimEntry = { position: retry.position, quaternion: retry.quaternion, at: clock, duration: 0 };
+        app2.send("pool:claim", { angle, cueOffset: poseMeasurements?.cueOffset });
+        refresh2();
+        wake();
+        return;
+      }
       if (latest.owner === me.id && !latest.moving && hasCue()) begin();
       else if (control) stop(false, !!cameraHold);
       if (!hasCue() || latest.moving || latest.owner && latest.owner !== me.id) pending = false;
@@ -2966,7 +3013,8 @@
         const horizontal = Number(control.arrowRight.down) - Number(control.arrowLeft.down);
         const vertical = Number(control.arrowUp.down) - Number(control.arrowDown.down);
         const pointer = control.pointer.delta;
-        const aimScale = control.shiftLeft.down || control.shiftRight.down ? 0.1 : 1;
+        const fineAim = control.shiftLeft.down || control.shiftRight.down;
+        const aimScale = fineAim ? 0.1 : 1;
         const turn = (horizontal * dt + pointer.x * 3e-3) * aimScale;
         angle = Math.atan2(Math.sin(angle - turn), Math.cos(angle - turn));
         cameraOrbit -= pointer.y * 3e-3;
@@ -3115,7 +3163,7 @@
           quaternion: cueQuaternion.toArray(),
           followGrip: clock < cueEntryUntil
         });
-      } else if (!placementActor && !shotPending) clearPose();
+      } else if (!placementActor && !shotPending && !retryAim) clearPose();
       if (cameraHold) {
         if (cameraHold.returnAt === null && !shotPending && !stroke && posedPlayer !== me.id) returnCamera();
         if (cameraHold.returnAt !== null && clock - cameraHold.returnAt > 1e-8) {

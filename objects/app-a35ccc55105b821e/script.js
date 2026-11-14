@@ -186,6 +186,32 @@ function doorFrame(axis, fixed, u, bottom, width, height) {
   wallBox(axis, fixed, u, bottom + height, width + 0.42, 0.25, 0.38, C.timber, 'door-lintel')
   wallBox(axis, fixed, u, bottom + 0.025, width + 0.18, 0.05, 0.44, C.trim, 'threshold')
 }
+// Fixed seed keeps board cuts and tones identical on every client and reload.
+let floorSeed = 74193
+function floorRandom() {
+  floorSeed = (Math.imul(floorSeed, 1664525) + 1013904223) >>> 0
+  return floorSeed / 4294967296
+}
+function floorBoardRun(x, width, z0, z1, y, thickness, extra, name) {
+  let start = z0
+  let first = true
+  while (start < z1 - 0.001) {
+    // Short starter boards stagger the joints between neighbouring rows.
+    let length = first ? 0.75 + floorRandom() * 2.25 : 2 + floorRandom()
+    length = Math.min(length, z1 - start)
+    // Avoid a tiny offcut at the far wall by sharing it with the final board.
+    const remaining = z1 - start - length
+    if (remaining > 0 && remaining < 0.45) length = (z1 - start) / 2
+    const color = C.floor[Math.floor(floorRandom() * C.floor.length)]
+    const end = start + length
+    const frontGap = start === z0 ? 0 : 0.002
+    const backGap = end >= z1 - 0.001 ? 0 : 0.002
+    box([width, thickness, length - frontGap - backGap],
+      [x, y, (start + end + frontGap - backGap) / 2], color, [0, 0, 0], extra, name)
+    start = end
+    first = false
+  }
+}
 function floorDeck(x0, x1, z0, z1, y, prefix) {
   box([x1 - x0, 0.21, z1 - z0], [(x0 + x1) / 2, y - 0.155, (z0 + z1) / 2], C.trim, [0, 0, 0], { castShadow: true }, prefix + '-deck')
   const n = Math.ceil((x1 - x0) / 0.36), width = (x1 - x0) / n
@@ -194,8 +220,8 @@ function floorDeck(x0, x1, z0, z1, y, prefix) {
     // Continue the original rear mezzanine boards through the enlarged bedroom.
     const back = prefix === 'rear' && Math.abs(x) + width / 2 <= E.halfWidth
       ? E.back - 0.16 : z1
-    box([width - 0.005, 0.05, back - z0],
-      [x, y - 0.023, (z0 + back) / 2], C.floor[i % 4], [0, 0, 0], { castShadow: true }, prefix + '-board')
+    floorBoardRun(x, width - 0.005, z0, back, y - 0.023, 0.05,
+      { castShadow: true }, prefix + '-board')
   }
 }
 const guardPostPositions = new Set()
@@ -223,8 +249,7 @@ box([18, 0.077, 15], [0, 0.0385, 0], C.trim, [0, 0, 0], {}, 'contact-slab')
 for (let i = 0; i < 60; i++) {
   const x = -8.85 + i * 0.3
   const back = Math.abs(x) < E.halfWidth ? E.back : D.halfDepth
-  box([0.295, 0.04, back + D.halfDepth], [x, 0.10, (back - D.halfDepth) / 2],
-    C.floor[i % 4], [0, 0, 0], {}, 'floorboard')
+  floorBoardRun(x, 0.295, -D.halfDepth, back, 0.10, 0.04, {}, 'floorboard')
 }
 // Low perimeter sill closes the half-course corner staggering at floor level.
 // The central rear sill is removed along with the wall, at both floors.

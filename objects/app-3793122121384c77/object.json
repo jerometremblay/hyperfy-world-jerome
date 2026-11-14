@@ -13,7 +13,7 @@
       "maxDistance": 30,
       "refDistance": 10,
       "spatial": true,
-      "volume": 0.1
+      "volume": 0.45
     },
     "public": false,
     "script": "file:./script.js",

@@ -15,8 +15,8 @@
         "bedroom-1": true,
         "bedroom-2": true,
         "bedroom-3": true,
-        "billiards-portal-left": true,
-        "billiards-portal-right": true,
+        "billiards-portal-left": false,
+        "billiards-portal-right": false,
         "entrance-left": false,
         "entrance-right": true,
         "patio-left": false
