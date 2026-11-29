@@ -26,7 +26,7 @@ const CLOTH_COLORS = [
   { label: 'Lilac', value: '#a08ab3' },
   { label: 'Merlot', value: '#7d3a57' },
 ]
-const DEFAULT_CLOTH_COLOR = '#e99476'
+const DEFAULT_CLOTH_COLOR = '#165d34'
 
 app.configure([
   { key: 'soundVolume', type: 'range', label: 'Sound volume (1 = normal)', min: 0, max: 5, step: 0.1, initial: 1 },
@@ -43,11 +43,13 @@ if (world.isClient) {
   const darken = (hex, factor) => `#${[1, 3, 5].map(i =>
     Math.round(parseInt(hex.slice(i, i + 2), 16) * factor).toString(16).padStart(2, '0')
   ).join('')}`
-  const shade = selected === DEFAULT_CLOTH_COLOR ? '#cf7258' : darken(selected, 0.82)
-  const cushion = selected === DEFAULT_CLOTH_COLOR ? '#b85d49' : darken(selected, 0.69)
+  const shade = selected === '#e99476' ? '#cf7258' : darken(selected, 0.82)
+  const cushion = selected === '#e99476' ? '#b85d49' : darken(selected, 0.69)
   for (const [id, color] of [
     ['upstream-cloth', selected],
+    ['cloth-underside', selected],
     ['upstream-clothshade', shade],
+    ['clothshade-underside', shade],
     ['upstream-CushionBlue', cushion],
   ]) {
     const mesh = app.get(id)

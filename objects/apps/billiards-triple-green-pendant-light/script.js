@@ -71,12 +71,15 @@ for (const [index, x] of [-0.66, 0, 0.66].entries()) {
   diffusers.push(reflector.material)
   ring(0.29,0.014,[x,mountHeight-0.009,0],brass,{metalness:0.77,roughness:0.2})
   // The entire 11 cm bulb sits above the opening and within the conical liner.
-  bulbs.push(orb(0.055,[x,mountHeight+0.08,0],ecru,{
+  const bulbHeight = mountHeight + 0.08
+  bulbs.push(orb(0.055,[x,bulbHeight,0],ecru,{
     emissive:'#ffe9a1',emissiveIntensity:2.6,metalness:0,roughness:0.22,castShadow:false,
   }))
-  // Point sources sit just inside each shade and illuminate the table below.
+  // The liner sits 0.11 m above mountHeight. Its lower rim is 0.1135 m below its center.
+  const shadeOpeningHeight = mountHeight + 0.11 - 0.1135
+  const beamAngle = Math.atan2(0.296, bulbHeight - shadeOpeningHeight)
   const lamp = app.create('light', {
-    type:'point', position:[x,mountHeight-0.09,0], color:props.lightColor || '#ffe8ba',
+    type:'spot', angle:beamAngle, penumbra:0.35, position:[x,bulbHeight,0], color:props.lightColor || '#ffe8ba',
     intensity:brightness, distance:lightRange, decay:2,
     castShadow:props.castLightShadows === true,
   })
