@@ -206,19 +206,33 @@ const fireLightHalo = firePrim('sphere', [0.28], [0, 0.63, 0.02], '#ff9b35', {
   scale: [2.55, 1.32, 0.92],
 })
 
-// Dynamic illumination, positioned just above the burning logs.
-// Emissive flames glow visually; this point light illuminates nearby objects.
-const firePointLight = app.create('light', {
-  type: 'point',
+// The grate opens toward local +Z. Keep a small omnidirectional fill around it.
+const fireLightOptions = {
   position: [props.lightX, props.lightHeight, props.lightZ],
   color: '#ff9846',
-  intensity: props.lightIntensity,
   distance: props.lightRange,
   decay: props.lightDecay,
+}
+const fillFraction = 0.15
+const fireSpotLight = app.create('light', {
+  ...fireLightOptions,
+  type: 'spot',
+  rotation: [-75 * Math.PI / 180, 0, 0],
+  angle: 55 * Math.PI / 180,
+  penumbra: 0.35,
+  shadowNormalBias: 0.02,
+
+  intensity: props.lightIntensity * (1 - fillFraction),
   castShadow: props.lightShadows,
-  shadowNear: 0.05,
 })
-app.add(firePointLight)
+const fireFillLight = app.create('light', {
+  ...fireLightOptions,
+  type: 'point',
+  intensity: props.lightIntensity * fillFraction,
+  castShadow: false,
+})
+app.add(fireSpotLight)
+app.add(fireFillLight)
 
 for (let i = 0; i < 18; i++) {
   const x = -0.53 + rnd() * 1.06
@@ -273,8 +287,10 @@ function animateFire(delta) {
   // At default settings this reproduces the original 110 + 30 * flicker.
   const lightFlicker = 0.5 + 0.5 * Math.sin(fireTime * 11.3 * props.flickerSpeed) +
     0.22 * Math.sin(fireTime * 17.7 * props.flickerSpeed)
-  firePointLight.intensity = Math.max(0,
+  const intensity = Math.max(0,
     props.lightIntensity * (1 + props.flickerAmount * (lightFlicker - 0.5)))
+  fireSpotLight.intensity = intensity * (1 - fillFraction)
+  fireFillLight.intensity = intensity * fillFraction
 }
 
 if (world.isClient) app.on('update', animateFire)
